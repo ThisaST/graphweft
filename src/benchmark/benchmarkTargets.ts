@@ -18,7 +18,10 @@ export interface AgentTask {
   question: string;
   /** Substring expected in the answer, matched case/path-separator insensitively. */
   expectedPath: string;
-  /** All regexes (case-insensitive) must match the answer text. */
+  /**
+   * All regexes (case-insensitive) must match the answer text. End a number that can carry a
+   * unit with `(?!\d)`, not `\b`: there is no word boundary inside "300ms".
+   */
   expectedFacts: string[];
 }
 
@@ -53,7 +56,7 @@ const GRAPHWEFT_TASKS: AgentTask[] = [
     kind: 'conceptual',
     question: 'How long does the tool wait after a file changes on disk before it reacts and refreshes its data? Which file implements that delay and what is the value in milliseconds?',
     expectedPath: 'src/indexer/fileWatcher.ts',
-    expectedFacts: ['\\b300\\b'],
+    expectedFacts: ['\\b300(?!\\d)'],
   },
   {
     id: 'token-budget-clamp',
@@ -74,7 +77,7 @@ const GRAPHWEFT_TASKS: AgentTask[] = [
     kind: 'conceptual',
     question: 'When code is split into pieces for the local embedding index, what is the maximum number of characters a single piece may contain? Which file defines it?',
     expectedPath: 'src/semantic/codeChunker.ts',
-    expectedFacts: ['\\b1500\\b|1,500'],
+    expectedFacts: ['\\b1,?500(?!\\d)'],
   },
   {
     id: 'replace-fallbacks',
@@ -208,7 +211,7 @@ const XTOOLS_TASKS: AgentTask[] = [
     kind: 'conceptual',
     question: 'When a program run from the browser prints a huge amount of output over the live connection, after how many messages does one session get cut off, and for how long is output gathered before it is sent as one message? Which file defines both?',
     expectedPath: 'playground/socket/socket.go',
-    expectedFacts: ['\\b1,?000\\b', '\\b10\\s?(ms|milliseconds?|\\*\\s*time\\.Millisecond)'],
+    expectedFacts: ['\\b1,?000(?!\\d)', '\\b10\\s?(ms|milliseconds?|\\*\\s*time\\.Millisecond)'],
   },
   {
     id: 'go-command-grace',
@@ -229,7 +232,7 @@ const XTOOLS_TASKS: AgentTask[] = [
     kind: 'conceptual',
     question: 'On some operating systems, renaming or deleting a file fails for a moment and then works. For how long does this codebase keep trying before it gives up, and which file sets that limit?',
     expectedPath: 'internal/robustio/robustio_flaky.go',
-    expectedFacts: ['\\b2,?000\\b|\\b2\\s?(s\\b|sec|seconds?)'],
+    expectedFacts: ['\\b2,?000(?!\\d)|\\b2\\s?(s\\b|sec|seconds?)'],
   },
   {
     id: 'diff-context-lines',
@@ -250,7 +253,7 @@ const XTOOLS_TASKS: AgentTask[] = [
     kind: 'conceptual',
     question: 'When a talk is shown in a browser window that is too small, what width and height in pixels is a slide assumed to have when working out how much to shrink it? Which file does this?',
     expectedPath: 'cmd/present/static/slides.js',
-    expectedFacts: ['\\b1,?250\\b', '\\b750\\b'],
+    expectedFacts: ['\\b1,?250(?!\\d)', '\\b750(?!\\d)'],
   },
   {
     id: 'windows-arg-max',

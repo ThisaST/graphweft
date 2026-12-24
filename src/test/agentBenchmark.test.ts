@@ -3,7 +3,7 @@ import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { agentEnv, buildSchedule, parseArgs, renderAgentMarkdown, RunResult, wilsonInterval } from '../benchmark/agentBenchmark';
+import { agentEnv, buildSchedule, parseArgs, renderAgentMarkdown, rescore, RunResult, wilsonInterval } from '../benchmark/agentBenchmark';
 import { isAnswerKeyFile, TARGETS } from '../benchmark/benchmarkTargets';
 
 const tasks = TARGETS.xtools.tasks;
@@ -51,6 +51,17 @@ function testHelpers(): void {
     assert.strictEqual(new Set(target.tasks.map((t) => t.id)).size, target.tasks.length, 'task ids are unique');
     for (const task of target.tasks) for (const fact of task.expectedFacts) new RegExp(fact, 'i');
   }
+}
+
+function testScoring(): void {
+  const score = (taskId: string, answer: string, target: 'graphweft' | 'xtools' = 'graphweft') =>
+    rescore({ agent: 'claude', arm: 'A', target, rep: 1, seq: 1, seed: 1, taskId, kind: 'conceptual', ok: true, fileHit: false, factHit: false, correct: false, wallMs: 1, answer }).correct;
+  // Scored wrong in the first full run: no word boundary between a number and its unit.
+  assert.ok(score('watch-debounce', '**300ms in src/indexer/fileWatcher.ts**'));
+  assert.ok(score('slide-dimensions', '1250px by 750px, cmd/present/static/slides.js', 'xtools'));
+  assert.ok(!score('watch-debounce', '3000 ms in src/indexer/fileWatcher.ts'));
+  assert.ok(!score('watch-debounce', '500 ms in src/graph/sqliteGraphStore.ts'));
+  assert.ok(score('vector-prune', '`retainOnly` in src/semantic/sqliteVectorStore.ts'));
 }
 
 /** Fake `claude` and `copilot` on PATH: proves scheduling, scoring, resume and limit handling. */
@@ -126,5 +137,6 @@ console.error('AI Credits 2.5 (3s)\\nTokens \\u2191 32.2k \\u2022 \\u2193 13');
 
 testSchedule();
 testHelpers();
+testScoring();
 testEndToEnd();
 console.log('agentBenchmark.test.ts passed');

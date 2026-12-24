@@ -18,10 +18,11 @@
  *   node out/benchmark/agentBenchmark.js [--target graphweft|xtools] [--root <dir>]
  *        [--agent claude|copilot|both] [--arm A|B|C|all] [--task <1-based index>]
  *        [--reps 3] [--seed 1] [--limit <n>] [--out <results.jsonl>] [--resume]
- *        [--nudge] [--dry-run]
+ *        [--nudge] [--dry-run] [--report]
  *
  *   --dry-run  print the schedule and check the setup; starts no agent
  *   --limit    run at most n cells now, to spread a matrix over several sittings
+ *   --report   re-score the stored answers in --out and rewrite its report; starts no agent
  *   --resume   continue --out, skipping finished cells (same seed and options)
  *
  * Requires: the chosen agents on PATH, the repo compiled to out/, and for arm C an embedding
@@ -176,6 +177,7 @@ function writeMcpConfigs(arm: ArmSpec, workDir: string, repoRoot: string): McpFi
 
 const CLAUDE_MODEL = process.env.AGENT_BENCH_CLAUDE_MODEL ?? 'claude-haiku-4-5';
 const RUN_TIMEOUT_MS = 4 * 60 * 1000;
+const MAX_TURNS = 15;
 
 interface Cell {
   agent: AgentId;
@@ -205,7 +207,7 @@ async function runClaude(cell: Cell, mcp: McpFiles, ctx: RunContext): Promise<Ru
     '-p', promptFor(task, ctx.root, ctx.nudge),
     '--output-format', 'stream-json', '--verbose',
     '--model', CLAUDE_MODEL,
-    '--max-turns', '15',
+    '--max-turns', String(MAX_TURNS),
     // Same flags in every arm. Without the allow rule, print mode denies MCP tools and the
     // graphweft arms would measure denied calls. User settings (hooks, plugins, personal
     // CLAUDE.md) are left out so results do not depend on whose machine this is.
@@ -357,9 +359,17 @@ function cellKey(agent: AgentId, arm: ArmId, taskId: string, rep: number): strin
   return `${agent}|${arm}|${taskId}|${rep}`;
 }
 
-/** A finished cell is an answer or a timeout. Other errors (limits, crashes) are run again. */
+/**
+ * A finished cell is an answer, a timeout, or a run that used up its turns. The last two count as
+ * wrong: running them again until they succeed would flatter whichever arm gives up most. Other
+ * errors (limits, crashes) say nothing about the arm and are run again.
+ */
 function isFinished(result: RunResult): boolean {
-  return result.ok || result.error === 'timeout';
+  return result.ok || result.error === 'timeout' || outOfTurns(result);
+}
+
+function outOfTurns(result: RunResult): boolean {
+  return !result.ok && (result.turns ?? 0) > MAX_TURNS;
 }
 
 function isUsageLimit(result: RunResult): boolean {
@@ -439,7 +449,7 @@ export function renderAgentMarkdown(results: RunResult[]): string {
   lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const r of [...results].sort((a, b) => a.seq - b.seq)) {
     const value = cost(r);
-    lines.push(`| ${r.seq} | ${r.rep} | ${r.agent} | ${r.arm} | ${r.taskId} | ${r.correct ? 'yes' : r.ok ? 'no' : r.error === 'timeout' ? 'timeout' : 'error'} | ${r.fileHit ? '✓' : '✗'} | ${r.factHit ? '✓' : '✗'} | ${(r.wallMs / 1000).toFixed(0)} | ${r.turns ?? '—'} | ${r.graphweftCalls ?? '—'} | ${value !== undefined ? money(r.agent, value) : '—'} |`);
+    lines.push(`| ${r.seq} | ${r.rep} | ${r.agent} | ${r.arm} | ${r.taskId} | ${r.correct ? 'yes' : r.ok ? 'no' : r.error === 'timeout' ? 'timeout' : outOfTurns(r) ? 'out of turns' : 'error'} | ${r.fileHit ? '✓' : '✗'} | ${r.factHit ? '✓' : '✗'} | ${(r.wallMs / 1000).toFixed(0)} | ${r.turns ?? '—'} | ${r.graphweftCalls ?? '—'} | ${value !== undefined ? money(r.agent, value) : '—'} |`);
   }
   return lines.join('\n');
 }
@@ -458,6 +468,7 @@ interface CliArgs {
   out: string;
   resume: boolean;
   dryRun: boolean;
+  report: boolean;
   nudge: boolean;
 }
 
@@ -465,7 +476,7 @@ interface CliArgs {
 export function parseArgs(argv: string[]): CliArgs {
   const args: CliArgs = {
     target: 'graphweft', agents: ['claude', 'copilot'], arms: ['A', 'B', 'C'], reps: 3, seed: 1,
-    out: 'agent-bench-results.jsonl', resume: false, dryRun: false, nudge: false,
+    out: 'agent-bench-results.jsonl', resume: false, dryRun: false, report: false, nudge: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
@@ -497,6 +508,7 @@ export function parseArgs(argv: string[]): CliArgs {
       case '--out': args.out = value(); break;
       case '--resume': args.resume = true; break;
       case '--dry-run': args.dryRun = true; break;
+      case '--report': args.report = true; break;
       case '--nudge': args.nudge = true; break;
       default: throw new Error(`Unknown option ${flag}`);
     }
@@ -507,19 +519,36 @@ export function parseArgs(argv: string[]): CliArgs {
   return args;
 }
 
+/** Apply the current answer key to a stored answer. */
+export function rescore(result: RunResult): RunResult {
+  const task = TARGETS[result.target].tasks.find((t) => t.id === result.taskId);
+  return task ? finalize(result, task) : result;
+}
+
+function writeReport(out: string, results: RunResult[]): string {
+  const mdPath = out.replace(/\.jsonl$/, '') + '.md';
+  fs.writeFileSync(mdPath, renderAgentMarkdown(results) + '\n');
+  return mdPath;
+}
+
 function loadPrevious(args: CliArgs): RunResult[] {
   if (!fs.existsSync(args.out)) return [];
   if (!args.resume) throw new Error(`${args.out} already exists. Pass --resume to continue it, or choose another --out.`);
   const rows = fs.readFileSync(args.out, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l) as RunResult);
   const other = rows.find((r) => r.seed !== args.seed || r.target !== args.target || Boolean(r.nudge) !== args.nudge);
   if (other) throw new Error(`${args.out} was recorded with other options (target ${other.target}, seed ${other.seed}, nudge ${Boolean(other.nudge)}).`);
-  return rows.filter(isFinished);
+  return rows.filter(isFinished).map(rescore);
 }
 
 const MAX_CONSECUTIVE_ERRORS = 3;
 
 async function main(): Promise<number> {
   const args = parseArgs(process.argv.slice(2));
+  if (args.report) {
+    const stored = loadPrevious({ ...args, resume: true });
+    console.log(`${renderAgentMarkdown(stored)}\n\nwrote ${writeReport(args.out, stored)}`);
+    return 0;
+  }
   const target = TARGETS[args.target];
   const results = args.dryRun ? [] : loadPrevious(args);
   const root = target.resolveRoot(args.root);
@@ -556,7 +585,7 @@ async function main(): Promise<number> {
     const mcp = mcpByArm.get(cell.arm)!;
     const result = await (cell.agent === 'claude' ? runClaude(cell, mcp, ctx) : runCopilot(cell, mcp, ctx));
     fs.appendFileSync(args.out, JSON.stringify(result) + '\n');
-    console.log(`${result.correct ? 'CORRECT' : result.ok ? 'wrong' : `ERROR ${result.error}`} (${(result.wallMs / 1000).toFixed(0)}s)`);
+    console.log(`${result.correct ? 'CORRECT' : result.ok ? 'wrong' : outOfTurns(result) ? 'out of turns' : `ERROR ${result.error}`} (${(result.wallMs / 1000).toFixed(0)}s)`);
     if (isFinished(result)) {
       results.push(result);
       consecutiveErrors = 0;
@@ -569,8 +598,7 @@ async function main(): Promise<number> {
   }
   fs.rmSync(workDir, { recursive: true, force: true });
 
-  const mdPath = args.out.replace(/\.jsonl$/, '') + '.md';
-  fs.writeFileSync(mdPath, renderAgentMarkdown(results) + '\n');
+  const mdPath = writeReport(args.out, results);
   console.log(`\n${renderAgentMarkdown(results)}\n\nwrote ${args.out} and ${mdPath}`);
   const left = schedule.length - results.length;
   if (stopped) console.error(`Stopped: ${stopped}.`);

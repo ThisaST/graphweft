@@ -11,16 +11,17 @@ synthetic retrieval ranks. Complements the retrieval-level benchmark in
 > committed. Agents that gave the right answer were marked wrong, and an answer counted as right
 > only if it happened to use the word "prune". So "the one task no agent solved without
 > graphweft" is not a finding, and every *Correct* and *Conceptual* count below can be off by one
-> per arm. The raw answers were not kept, so the old runs cannot be re-scored. In three new runs,
-> one per arm, Claude answered `retainOnly` in all three, **including the baseline without
-> graphweft**. The key is fixed; the tables stay as published until the full rerun.
+> per arm. The raw answers were not kept, so the old runs cannot be re-scored. With the key fixed,
+> Claude solved it in 9 of 9 new runs, **including all 3 without graphweft**. The December results
+> replace the August ones for Claude. Copilot has not been rerun.
 
 ## Methodology
 
-_This section describes the harness as it is now. The results further down come from the August
-run: one repetition per cell, arms in A, B, C order, agents working in the repository itself._
+_This section describes the harness as it is now, and the December results use it. The August
+results further down come from an older version: one repetition per cell, arms in A, B, C order, agents working in the repository itself._
 
-**Matrix: 2 agents × 3 arms × 8 tasks × 3 repetitions = 144 runs per target** (sequential).
+**Matrix: 2 agents × 3 arms × 8 tasks × 3 repetitions = 144 runs per target** (sequential;
+72 per agent).
 Each repetition is a block holding every cell once, in an order shuffled from a seed. Prompt-cache
 warmth then falls on all arms alike, and a run stopped between blocks is still balanced.
 
@@ -105,7 +106,44 @@ node out/benchmark/agentBenchmark.js --target xtools --out xtools.jsonl
 continues a results file, so a matrix can be spread over several sittings. The run stops by
 itself when an agent reports a usage limit.
 
-Per-run JSONL and a Markdown report are written to the `--out` path.
+Per-run JSONL and a Markdown report are written to the `--out` path. `--report` re-scores stored
+answers after a change to the answer key, without starting an agent. The December answers are in
+`src/benchmark/results/`.
+
+## Results, December 2026 (Claude)
+
+144 runs on 2026-12-24: Claude Code 2.1.346 with haiku-4-5, 3 repetitions, shuffled order
+(seed 1), new tool descriptions, no hint in the prompt. ± is one standard deviation.
+
+| Target | Arm | Correct | 95% interval | Cost/run | Median cost | Wall s | Runs using graphweft |
+|---|---|---|---|---|---|---|---|
+| graphweft | A baseline | 23/24 | 80–99% | $0.050 ± 0.054 | $0.032 | 19.6 ± 16.9 | — |
+| graphweft | B graph-only | 24/24 | 86–100% | $0.039 ± 0.011 | $0.040 | 15.7 ± 3.4 | 23/24 |
+| graphweft | C hybrid | 24/24 | 86–100% | **$0.022 ± 0.006** | **$0.021** | 11.4 ± 2.4 | 24/24 |
+| xtools | A baseline | 22/24 | 74–98% | $0.056 ± 0.053 | $0.038 | 21.3 ± 22.2 | — |
+| xtools | B graph-only | 23/24 | 80–99% | $0.059 ± 0.046 | $0.040 | 24.1 ± 17.8 | 21/24 |
+| xtools | C hybrid | 22/24 | 74–98% | **$0.032 ± 0.016** | **$0.029** | 14.7 ± 4.4 | 21/24 |
+
+**1. With embeddings, graphweft roughly halves the cost of an answer.** C cost 56% less than the
+baseline on `graphweft` and 43% less on `xtools`, and was cheaper in 14 of 16 tasks (p < 0.001,
+permutation test within tasks, both targets together). Part of that is the baseline's expensive
+outliers, up to $0.28 a run, where Claude searched with up to 60 tool calls. The median run, which
+ignores them, is 34% and 24% cheaper. Wall time fell too (p = 0.002 for both targets together, not
+significant on `xtools` alone).
+
+**2. Without embeddings there is no measurable saving.** B against the baseline: p = 0.63 on cost.
+The gain comes from semantic search, so build the index (`graphweft embed`).
+
+**3. Accuracy does not differ.** 45/48, 47/48 and 46/48 for A, B and C. The questions are too easy to
+separate the arms, on the large repository as well. This benchmark shows no accuracy benefit.
+
+**4. Claude now uses the tools unprompted:** 89 of 96 runs with the server attached, against 0 of
+24 in August.
+
+Six runs were wrong. Three used up their 15 turns, one in each arm. Two (one A, one C) answered
+`go-command-grace` from a different file with a similar rule, and one A run did the same for
+`watch-debounce`. Sixteen tasks and one small model are a narrow base: read the percentages as
+"this setup", not as a general saving.
 
 ## Tool adoption after the description change (2026-12-24)
 
@@ -122,9 +160,9 @@ prompt:
 Adoption changed in every run. Four runs per side are too few to claim the cost difference: one
 old run with 20 tool calls ($0.109) accounts for most of it.
 
-## Results
+## Results, August 2026
 
-> August 2026 run. Read the correction at the top first.
+> Superseded for Claude by the December results. Read the correction at the top first.
 
 ### Main matrix (organic tool choice)
 
