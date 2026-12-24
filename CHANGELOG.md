@@ -15,6 +15,10 @@ Already included in the Marketplace build of 0.9.0.
   prefer each tool, `graphweft_semantic_search` asks agents to read the cited lines before
   answering, and the `initialize` result carries the same guidance as server instructions.
 
+- The agent benchmark repeats every cell, shuffles the order from a seed, resumes after a usage
+  limit, runs on macOS and Linux as well as Windows, and has a second, larger target
+  (`golang.org/x/tools`). The retrieval benchmark takes the same `--target`.
+
 ### Fixed
 - `vsce package` stopped working once `package.json` gained an npm `files` list next to
   `.vscodeignore`. `npm run package:vsix` builds the VSIX.
@@ -153,6 +157,8 @@ Already included in the Marketplace build of 0.9.0.
   solved without graphweft (keyword-free conceptual lookup) was solved with it; Copilot cut
   wall time 27%; tool *adoption* (not tool quality) is the bottleneck for Claude. Full
   methodology, results, and caveats in AGENT_BENCHMARKS.md.
+  _(Withdrawn 2026-12-24: that task's answer key was wrong. See the correction in
+  AGENT_BENCHMARKS.md.)_
 
 ### Changed
 - **Project renamed to Graphweft.** The extension formerly known as CodeGraph / Codemap — Local

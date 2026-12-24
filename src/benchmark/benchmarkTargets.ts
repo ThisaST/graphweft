@@ -95,7 +95,7 @@ const GRAPHWEFT_TASKS: AgentTask[] = [
     kind: 'conceptual',
     question: 'Where are embeddings for deleted files or removed symbols cleaned out of the persistent vector database? Name the file and the method.',
     expectedPath: 'src/semantic/sqliteVectorStore.ts',
-    expectedFacts: ['prune'],
+    expectedFacts: ['\\bretainOnly\\b'],
   },
   {
     id: 'chunks-per-file-cap',

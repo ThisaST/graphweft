@@ -311,7 +311,7 @@ function buildTools(engine: HeadlessGraphweft): ToolDefinition[] {
       description:
         'Search the code by meaning: returns the functions/classes closest to a natural-language query, with file paths, line ranges and snippets. ' +
         'Prefer this over grep as the FIRST step for "where is X handled", "how does X work" or "which file does X" questions, ' +
-        'especially when you do not know the identifier the code uses (the question may say "cleaned out" where the code says "prune"). ' +
+        'especially when you do not know the identifier the code uses (the question may say "wait before reacting" where the code says "debounce"). ' +
         'Use grep instead when you already know the exact identifier or string. ' +
         'Results are ranked by similarity, not verified: a hit can look right and be the wrong code, so read the cited lines before answering with a value or name. ' +
         'Needs an embedding index; if it reports there is none, use graphweft_context, or build one with graphweft_embed.',

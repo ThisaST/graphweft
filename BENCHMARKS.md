@@ -126,7 +126,7 @@ conceptual phrasing — worth its one-time download.
 ```bash
 pnpm run compile
 node out/node/cli.js embed <dir>                       # build the embedding index once
-node out/benchmark/retrievalBenchmark.js <dir> [--json out.json] [--md out.md]
+node out/benchmark/retrievalBenchmark.js [--target graphweft|xtools] [--root dir] [--json out.json] [--md out.md]
 ```
 
 ## Honest caveats
