@@ -20,7 +20,7 @@
  * and run with the same GRAPHWEFT_EMBED_MODEL so the provider id matches.
  *
  * Usage:
- *   node out/benchmark/retrievalBenchmark.js [dir] [--json out.json] [--md out.md]
+ *   node out/benchmark/retrievalBenchmark.js [--target graphweft|xtools] [--root dir] [--json out.json] [--md out.md]
  */
 import * as fs from 'fs';
 import * as nodePath from 'path';
@@ -29,87 +29,10 @@ import { GraphRetriever } from '../graph/graphRetriever';
 import { buildContextMarkdown } from '../compressor/contextCompressor';
 import { scanDirectory } from '../node/nodeScanner';
 import { HeadlessSemanticIndex, toFileMatches } from '../semantic/headlessSemanticIndex';
+import { parseTargetId, QuerySpec, TARGETS } from './benchmarkTargets';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { countTokens } = require('gpt-tokenizer/encoding/o200k_base') as { countTokens: (text: string) => number };
-
-// ------------------------------------------------------------------------------------
-// Query set with ground truth. `kind` records whether the phrasing shares vocabulary
-// with the target code (lexical) or deliberately avoids it (conceptual) — conceptual
-// queries are where embeddings are expected to help.
-// ------------------------------------------------------------------------------------
-
-export interface QuerySpec {
-  query: string;
-  /** Any of these workspace-relative paths counts as a correct hit. */
-  expected: string[];
-  kind: 'lexical' | 'conceptual';
-}
-
-export const QUERIES: QuerySpec[] = [
-  // --- lexical: query words appear in the target files ---
-  {
-    query: 'where is the file watcher debounce implemented',
-    expected: ['src/indexer/fileWatcher.ts'],
-    kind: 'lexical',
-  },
-  {
-    query: 'reciprocal rank fusion of ranking signals',
-    expected: ['src/graph/graphRanker.ts', 'src/graph/graphRetriever.ts'],
-    kind: 'lexical',
-  },
-  {
-    query: 'louvain community detection on the import graph',
-    expected: ['src/graph/graphAlgorithms.ts'],
-    kind: 'lexical',
-  },
-  {
-    query: 'sqlite vector store for embeddings',
-    expected: ['src/semantic/sqliteVectorStore.ts'],
-    kind: 'lexical',
-  },
-  {
-    query: 'chunk source files per top-level symbol for embedding',
-    expected: ['src/semantic/codeChunker.ts'],
-    kind: 'lexical',
-  },
-  // --- conceptual: deliberately no shared identifiers with the target ---
-  {
-    query: 'coalesce rapid bursts of disk change notifications before rebuilding',
-    expected: ['src/indexer/fileWatcher.ts'],
-    kind: 'conceptual',
-  },
-  {
-    query: 'make sure the AI endpoint we talk to is running on this machine and not somewhere remote',
-    expected: ['src/semantic/embeddingProvider.ts'],
-    kind: 'conceptual',
-  },
-  {
-    query: 'keep the prompt small enough to fit what the model can accept',
-    expected: ['src/context/contextBudgeter.ts', 'src/utils/tokenEstimator.ts'],
-    kind: 'conceptual',
-  },
-  {
-    query: 'blast radius of editing one source file across the project',
-    expected: ['src/graph/graphAlgorithms.ts'],
-    kind: 'conceptual',
-  },
-  {
-    query: 'suggest a cheaper AI model when the job looks simple',
-    expected: ['src/chat/modelRecommender.ts', 'src/chat/complexityClassifier.ts', 'src/chat/modelAdvisor.ts'],
-    kind: 'conceptual',
-  },
-  {
-    query: 'apply a code edit even when indentation or line endings differ slightly',
-    expected: ['src/chat/textReplace.ts'],
-    kind: 'conceptual',
-  },
-  {
-    query: 'user consent gate before anything leaves the machine',
-    expected: ['src/privacy/privacyManager.ts'],
-    kind: 'conceptual',
-  },
-];
 
 const TOKEN_BUDGET = 6000;
 const GREP_TOP_FILES = 5; // an agent typically opens the first handful of matches
@@ -161,7 +84,7 @@ export interface RetrievalBenchmarkReport {
 // Benchmark
 // ------------------------------------------------------------------------------------
 
-export async function runRetrievalBenchmark(root: string, queries: QuerySpec[] = QUERIES): Promise<RetrievalBenchmarkReport> {
+export async function runRetrievalBenchmark(root: string, queries: QuerySpec[]): Promise<RetrievalBenchmarkReport> {
   const engine = new GraphweftEngine();
   const summary = await engine.indexDirectory(root);
   const store = engineStore(engine);
@@ -395,11 +318,12 @@ function fmt(n: number): string {
 
 if (require.main === module) {
   const args = process.argv.slice(2);
-  const dir = args[0] && !args[0].startsWith('--') ? args[0] : '.';
+  const target = TARGETS[parseTargetId(valueAfter(args, '--target') ?? 'graphweft')];
   const jsonOut = valueAfter(args, '--json');
   const mdOut = valueAfter(args, '--md');
 
-  runRetrievalBenchmark(dir)
+  Promise.resolve()
+    .then(() => runRetrievalBenchmark(target.resolveRoot(valueAfter(args, '--root')), target.queries))
     .then((report) => {
       const md = renderRetrievalMarkdown(report);
       if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(report, null, 2));

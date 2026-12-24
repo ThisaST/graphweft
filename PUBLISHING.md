@@ -138,7 +138,7 @@ re-includes the tests and benchmarks however they are ignored above it.
 ## 6. Build, package, and smoke-test locally
 
 ```bash
-npm test                         # clean compile, then all 18 suites should print "passed"
+npm test                         # clean compile, then all 19 suites should print "passed"
 npm run package:vsix             # → graphweft-0.9.0.vsix
 ```
 
