@@ -182,7 +182,9 @@ conceptual hit@5 went 14% → 43% with embeddings.
 **2. Easy tasks are already saturated.** On a ~200-file repo, 7 of 8 tasks are solvable by
 a competent grep loop — accuracy headroom is tiny, and the marginal value shows up in
 efficiency, not correctness. Expect the accuracy gap to widen with repo size (grep gets
-noisier; the graph+vector index does not).
+noisier; the graph+vector index does not). _(Not supported so far: on 1,306 files, plain keyword
+ranking beat Graphweft's combined ranking. See "Retrieval quality on a larger repository" in
+[BENCHMARKS.md](BENCHMARKS.md).)_
 
 **3. Efficiency signal favors graphweft, with a caveat.** Copilot: graphweft arms cut wall
 time 27% (49.1 → ~36 s avg) at equal-or-better accuracy, and the nudged run was also the

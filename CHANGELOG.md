@@ -18,6 +18,8 @@ Already included in the Marketplace build of 0.9.0.
 - The agent benchmark repeats every cell, shuffles the order from a seed, resumes after a usage
   limit, runs on macOS and Linux as well as Windows, and has a second, larger target
   (`golang.org/x/tools`). The retrieval benchmark takes the same `--target`.
+  On that repository Graphweft's combined ranking finds the right file less often than keyword
+  ranking or the embeddings alone (see BENCHMARKS.md).
 
 ### Fixed
 - `vsce package` stopped working once `package.json` gained an npm `files` list next to
