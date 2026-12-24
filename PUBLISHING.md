@@ -8,7 +8,7 @@ assets inside it) that will otherwise produce a broken `.vsix`.
 > ```bash
 > pnpm install                               # flat node_modules, see step 4
 > npm test                                   # clean build + every suite
-> node_modules/.bin/vsce package             # → graphweft-0.9.0.vsix
+> npm run package:vsix                       # → graphweft-0.9.0.vsix
 > # install the .vsix locally and smoke-test it (step 6), THEN:
 > node_modules/.bin/vsce login ThisaraPramu  # paste the PAT from step 2
 > node_modules/.bin/vsce publish --packagePath graphweft-0.9.0.vsix
@@ -123,14 +123,15 @@ All four must be listed. If any are missing, re-check step 4 and `.vscodeignore`
 binaries — hundreds of MB) is a production dependency **for the headless
 CLI/MCP distribution only**. The extension's semantic path talks to Ollama over
 HTTP and never imports it, and `.vscodeignore` excludes it, the packages only it
-pulls in, and the compiled tests, benchmarks, CLI and MCP server. Confirm none of it leaked in:
+pulls in, and the compiled tests and benchmarks. (`out/mcp` and `out/node` do ship: the README
+documents running the MCP server from the extension folder.) Confirm none of it leaked in:
 
 ```bash
-node_modules/.bin/vsce ls | grep -E "@huggingface|onnxruntime|node_modules/sharp|@img/|out/(test|benchmark|node|mcp)/" && echo "LEAK — fix .vscodeignore" || echo "clean"
+node_modules/.bin/vsce ls | grep -E "@huggingface|onnxruntime|node_modules/sharp|@img/|out/(test|benchmark)/" && echo "LEAK — fix .vscodeignore" || echo "clean"
 ```
 
 Never add a broad `!out/**` line to `.vscodeignore`: vsce applies every `!` rule last, so it
-re-includes the tests and the CLI however they are ignored above it.
+re-includes the tests and benchmarks however they are ignored above it.
 
 ---
 
@@ -138,8 +139,12 @@ re-includes the tests and the CLI however they are ignored above it.
 
 ```bash
 npm test                         # clean compile, then all 18 suites should print "passed"
-node_modules/.bin/vsce package   # → graphweft-0.9.0.vsix
+npm run package:vsix             # → graphweft-0.9.0.vsix
 ```
+
+Do not call `vsce package` directly: it stops with *"Both a .vscodeignore file and a "files"
+property in package.json were found"*. npm needs `files` and the VSIX needs `.vscodeignore`, so
+the script hides `files` from vsce for the length of the build.
 
 Install the VSIX into a clean VS Code and exercise the real features — this
 catches packaging bugs the unit tests can't:
@@ -170,7 +175,8 @@ node_modules/.bin/vsce login ThisaraPramu     # paste the PAT from step 2
 node_modules/.bin/vsce publish --packagePath graphweft-0.9.0.vsix
 ```
 
-`--packagePath` uploads the exact file you smoke-tested. Plain `vsce publish` rebuilds first.
+`--packagePath` uploads the exact file you smoke-tested. Plain `vsce publish` tries to rebuild
+and fails with the error described in step 6.
 
 The extension appears at
 `https://marketplace.visualstudio.com/items?itemName=ThisaraPramu.graphweft`

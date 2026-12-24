@@ -564,7 +564,8 @@
     "vscode:prepublish": "npm run compile",
     "clean": "node scripts/clean.js",
     "prepack": "node scripts/npm-manifest.js pack",
-    "postpack": "node scripts/npm-manifest.js restore"
+    "postpack": "node scripts/npm-manifest.js restore",
+    "package:vsix": "node scripts/package-vsix.js"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.2.0",
