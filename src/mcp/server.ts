@@ -144,6 +144,20 @@ async function readGraphFileText(file: GraphweftFile): Promise<string | undefine
 // Tools
 // ---------------------------------------------------------------------------------------
 
+/**
+ * Sent in the `initialize` result. Clients that load tool schemas on demand show the model
+ * only tool names plus this text up front, so guidance that lives solely in the tool
+ * descriptions is never seen until the agent has already decided to use a tool.
+ */
+const serverInstructions =
+  'Graphweft is a prebuilt local index of this repository (import/symbol graph, plus embeddings when built). ' +
+  'Start here before a grep/read loop:\n' +
+  '- "Where is X handled", "how does X work", "which file does X": call graphweft_semantic_search first, above all when you do not know the identifier the code uses. If it reports no embedding index, call graphweft_context.\n' +
+  '- Starting a change that may span files: graphweft_context.\n' +
+  '- Before editing a shared file: graphweft_impact.\n' +
+  'Use grep when you already know the exact identifier or string. ' +
+  'Search hits are ranked by similarity, not verified: read the cited lines before answering with a value or name.';
+
 interface ToolDefinition {
   name: string;
   description: string;
@@ -158,7 +172,10 @@ function buildTools(engine: HeadlessGraphweft): ToolDefinition[] {
     {
       name: 'graphweft_context',
       description:
-        'Build a compressed, task-scoped context package (ranked files, symbols, dependency flow, related tests) from the code graph. Use this before working on a task to know which files matter.',
+        'Find which files matter for a task: a compact, ranked package of files, symbols, dependency flow and related tests from the code graph. ' +
+        'Use it FIRST when starting a change, bug fix or review that may span several files, before opening files one by one. ' +
+        'For a single "where/how does X work" question prefer graphweft_semantic_search. ' +
+        'It returns references and short snippets, so read the cited files before editing or quoting values.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -182,7 +199,8 @@ function buildTools(engine: HeadlessGraphweft): ToolDefinition[] {
     {
       name: 'graphweft_impact',
       description:
-        'List files that (transitively) import a given file — the blast radius of changing it. Paths are workspace-relative.',
+        'List files that (transitively) import a given file — the blast radius of changing it. ' +
+        'Use it before editing, moving or deleting a shared file; text search only finds direct importers. Paths are workspace-relative.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -201,7 +219,8 @@ function buildTools(engine: HeadlessGraphweft): ToolDefinition[] {
     },
     {
       name: 'graphweft_path',
-      description: 'Find the shortest import-dependency path between two files.',
+      description:
+        'Find the shortest import-dependency path between two files. Use it for "how are these two connected" or "why does A depend on B" questions instead of following imports by hand.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -221,7 +240,7 @@ function buildTools(engine: HeadlessGraphweft): ToolDefinition[] {
     {
       name: 'graphweft_hotspots',
       description:
-        'List the most connected files (highest import degree) — likely architectural hubs and risky god nodes.',
+        'List the most connected files (highest import degree) — likely architectural hubs and risky god nodes. Use it to get oriented in an unfamiliar repository.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -237,7 +256,7 @@ function buildTools(engine: HeadlessGraphweft): ToolDefinition[] {
     },
     {
       name: 'graphweft_communities',
-      description: 'Group files into architectural clusters (Louvain community detection on the import graph).',
+      description: 'Group files into architectural clusters (Louvain community detection on the import graph). Use it to see the main subsystems of an unfamiliar repository.',
       inputSchema: { type: 'object', properties: {} },
       run: async () => {
         const labels = communityLabels(buildFileGraph(files()));
@@ -258,7 +277,7 @@ function buildTools(engine: HeadlessGraphweft): ToolDefinition[] {
     {
       name: 'graphweft_symbol_refs',
       description:
-        'Symbol-level references: which files import a given symbol (by named import), or — without a symbol — the most-imported symbols in the codebase.',
+        'Symbol-level references: which files import a given symbol (by named import), or — without a symbol — the most-imported symbols in the codebase. Use it when you already know the exact symbol name and need its importers.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -290,7 +309,12 @@ function buildTools(engine: HeadlessGraphweft): ToolDefinition[] {
     {
       name: 'graphweft_semantic_search',
       description:
-        'Semantic (embedding-based) code search: returns the functions/classes most conceptually similar to a natural-language query, with file paths, line ranges and snippets. Requires an embedding index (run `graphweft embed` once, or call graphweft_embed).',
+        'Search the code by meaning: returns the functions/classes closest to a natural-language query, with file paths, line ranges and snippets. ' +
+        'Prefer this over grep as the FIRST step for "where is X handled", "how does X work" or "which file does X" questions, ' +
+        'especially when you do not know the identifier the code uses (the question may say "cleaned out" where the code says "prune"). ' +
+        'Use grep instead when you already know the exact identifier or string. ' +
+        'Results are ranked by similarity, not verified: a hit can look right and be the wrong code, so read the cited lines before answering with a value or name. ' +
+        'Needs an embedding index; if it reports there is none, use graphweft_context, or build one with graphweft_embed.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -431,6 +455,7 @@ export function startServer(root: string): void {
             protocolVersion: protocolVersions.has(requested) ? requested : '2024-11-05',
             capabilities: { tools: {} },
             serverInfo,
+            instructions: serverInstructions,
           });
           return;
         }
