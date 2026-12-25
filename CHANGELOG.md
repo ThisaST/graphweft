@@ -4,6 +4,31 @@ All notable changes to **Graphweft** are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased on npm
+
+Already included in the Marketplace build of 0.9.0.
+
+### Changed
+- **The MCP server now tells agents when to use it.** Claude made 0 Graphweft calls across 24
+  benchmark runs with the server merely attached, and 11 once a prompt sentence told it to
+  ([AGENT_BENCHMARKS.md](AGENT_BENCHMARKS.md), finding 4). Tool descriptions now say when to
+  prefer each tool, `graphweft_semantic_search` asks agents to read the cited lines before
+  answering, and the `initialize` result carries the same guidance as server instructions.
+
+- The agent benchmark repeats every cell, shuffles the order from a seed, resumes after a usage
+  limit, runs on macOS and Linux as well as Windows, and has a second, larger target
+  (`golang.org/x/tools`). The retrieval benchmark takes the same `--target`.
+  In 144 new Claude runs over both repositories, Graphweft with embeddings cost 56% and 43% less
+  per answer than no Graphweft, with no difference in accuracy; without embeddings it saved nothing
+  measurable. On the larger repository Graphweft's combined ranking finds the right file less often than keyword
+  ranking or the embeddings alone (see BENCHMARKS.md).
+
+### Fixed
+- `vsce package` stopped working once `package.json` gained an npm `files` list next to
+  `.vscodeignore`. `npm run package:vsix` builds the VSIX.
+- The VSIX no longer ships compiled tests, benchmarks, or packages that only the npm
+  embedding runtime needs.
+
 ## [0.9.0] — 2026-08-30
 
 ### Fixed
@@ -136,6 +161,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   solved without graphweft (keyword-free conceptual lookup) was solved with it; Copilot cut
   wall time 27%; tool *adoption* (not tool quality) is the bottleneck for Claude. Full
   methodology, results, and caveats in AGENT_BENCHMARKS.md.
+  _(Withdrawn 2026-12-24: that task's answer key was wrong. See the correction in
+  AGENT_BENCHMARKS.md.)_
 
 ### Changed
 - **Project renamed to Graphweft.** The extension formerly known as CodeGraph / Codemap — Local
@@ -381,7 +408,11 @@ Initial public release.
   at the step limit, and modernized chat rendering for terminal output, file
   reads/edits (clickable links), and search results.
 
-[0.5.0]: https://marketplace.visualstudio.com/items?itemName=ThisaraPramu.codemap-graph
+[0.9.0]: https://marketplace.visualstudio.com/items?itemName=ThisaraPramu.graphweft
+[0.8.3]: https://www.npmjs.com/package/graphweft/v/0.8.3
+[0.8.2]: https://www.npmjs.com/package/graphweft/v/0.8.2
+[0.8.1]: https://www.npmjs.com/package/graphweft/v/0.8.1
+[0.8.0]: https://www.npmjs.com/package/graphweft/v/0.8.0
 [0.4.4]: https://marketplace.visualstudio.com/items?itemName=ThisaraPramu.codemap-graph
 [0.4.3]: https://marketplace.visualstudio.com/items?itemName=ThisaraPramu.codemap-graph
 [0.4.2]: https://marketplace.visualstudio.com/items?itemName=ThisaraPramu.codemap-graph

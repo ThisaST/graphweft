@@ -1,10 +1,14 @@
 # --- Source & build tooling (compiled output in out/ ships instead) ---
+# vsce applies every `!` rule after all ignores, so never add a broad `!out/**` here: it
+# would put the tests, benchmarks and CLI below back into the VSIX.
 src/**
+scripts/**
 out/test/**
+out/benchmark/**
 **/*.map
 **/*.ts
-!out/**/*.js
 tsconfig.json
+pnpm-workspace.yaml
 .gitignore
 pnpm-lock.yaml
 package-lock.json
@@ -15,6 +19,7 @@ yarn.lock
 .git/**
 .github/**
 .claude/**
+CLAUDE.md
 
 # --- Docs that don't need to ship inside the VSIX ---
 # (README.md and LICENSE are always included by vsce — do not list them here)
@@ -22,10 +27,14 @@ COMMANDS.md
 PUBLISHING.md
 INTEGRATIONS.md
 ALGORITHMS.md
+BENCHMARKS.md
+AGENT_BENCHMARKS.md
+npm-readme.md
 docs/**
 
-# Headless CLI / engine — used by the (future) npm + MCP distribution, not the extension itself.
-out/node/**
+# out/mcp and out/node DO ship: the README tells users to run the MCP server from the installed
+# extension folder. Only the TypeScript API entry is npm-only.
+out/index.js
 implementation/**
 
 # --- Local embedding runtime (CLI/MCP only — must NEVER enter the VSIX) ---
@@ -38,7 +47,37 @@ node_modules/onnxruntime-web/**
 node_modules/sharp/**
 node_modules/@img/**
 node_modules/protobufjs/**
+node_modules/@protobufjs/**
 node_modules/long/**
+# Packages only the runtime above pulls in (onnxruntime's installer and type packages).
+node_modules/@types/**
+node_modules/adm-zip/**
+node_modules/boolean/**
+node_modules/define-data-property/**
+node_modules/define-properties/**
+node_modules/detect-libc/**
+node_modules/detect-node/**
+node_modules/es-define-property/**
+node_modules/es-errors/**
+node_modules/es6-error/**
+node_modules/escape-string-regexp/**
+node_modules/flatbuffers/**
+node_modules/global-agent/**
+node_modules/globalthis/**
+node_modules/gopd/**
+node_modules/guid-typescript/**
+node_modules/has-property-descriptors/**
+node_modules/json-stringify-safe/**
+node_modules/matcher/**
+node_modules/object-keys/**
+node_modules/platform/**
+node_modules/roarr/**
+node_modules/semver/**
+node_modules/semver-compare/**
+node_modules/serialize-error/**
+node_modules/sprintf-js/**
+node_modules/type-fest/**
+node_modules/undici-types/**
 
 # --- Keep only the icon assets the extension actually uses at runtime ---
 media/icon.svg
@@ -50,3 +89,6 @@ media/icon.svg
 # intent explicit and guard against an over-broad node_modules ignore.
 !node_modules/cytoscape/dist/**
 !node_modules/sql.js/dist/**
+
+# Backups npm-manifest.js / package-vsix.js keep while a pack is running.
+.*.original.bak

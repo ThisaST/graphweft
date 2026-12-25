@@ -70,16 +70,27 @@ async function runTests(): Promise<void> {
     });
     assert.strictEqual(init.result?.protocolVersion, '2025-03-26', 'echoes supported protocol version');
     assert.ok((init.result?.serverInfo as { name: string }).name === 'graphweft-mcp', 'server info present');
+    assert.ok(
+      /graphweft_semantic_search first/.test(String(init.result?.instructions)),
+      'instructions tell the agent when to reach for semantic search',
+    );
 
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
 
     const list = await request('tools/list');
-    const tools = (list.result?.tools as Array<{ name: string }>).map((t) => t.name);
+    const listed = list.result?.tools as Array<{ name: string; description: string }>;
+    const tools = listed.map((t) => t.name);
     assert.ok(tools.includes('graphweft_context'), 'context tool listed');
     assert.ok(tools.includes('graphweft_impact'), 'impact tool listed');
     assert.ok(tools.includes('graphweft_stats'), 'stats tool listed');
     assert.ok(tools.includes('graphweft_semantic_search'), 'semantic search tool listed');
     assert.ok(tools.includes('graphweft_embed'), 'embed tool listed');
+
+    // Agents ignored the server until something told them when to use it (AGENT_BENCHMARKS.md,
+    // finding 4) and trusted wrong-but-similar hits (finding 5), so both hints are contract.
+    const semanticDescription = listed.find((t) => t.name === 'graphweft_semantic_search')?.description ?? '';
+    assert.ok(/Prefer this over grep/.test(semanticDescription), 'semantic search says when to prefer it');
+    assert.ok(/read the cited lines/.test(semanticDescription), 'semantic search asks for verification');
 
     const stats = await request('tools/call', { name: 'graphweft_stats', arguments: {} });
     const statsText = (stats.result?.content as Array<{ text: string }>)[0].text;

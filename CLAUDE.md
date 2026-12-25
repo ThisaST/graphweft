@@ -105,9 +105,10 @@ script; add new ones there. Comments explain **why**, not what — match that de
 
 ```bash
 pnpm install          # pnpm-workspace.yaml needs a `packages:` field or every pnpm command fails
-npm test              # clean rebuild + all 18 suites
+npm test              # clean rebuild + all 19 suites
 npm run compile       # cleans out/ first — stale artifacts have shipped before
 node_modules/.bin/vsce ls   # what the .vsix would contain
+npm run package:vsix  # build the .vsix; plain `vsce package` rejects `files` + .vscodeignore
 ```
 
 When changing anything that affects packaging, check **both** distributions: `npm pack` for

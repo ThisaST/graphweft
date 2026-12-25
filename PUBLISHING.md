@@ -1,18 +1,17 @@
 # Publishing Graphweft to the VS Code Marketplace
 
 This guide takes you from a clean checkout to a published extension. It also
-covers the two Graphweft-specific gotchas (pnpm symlinks and the runtime
-`node_modules` assets) that will otherwise produce a broken `.vsix`.
+covers the two Graphweft-specific gotchas (a flat `node_modules` and the runtime
+assets inside it) that will otherwise produce a broken `.vsix`.
 
 > **TL;DR**
 > ```bash
-> npm i -g @vscode/vsce          # one-time
-> npm install                    # flat node_modules — see "pnpm gotcha"
-> npm run compile && npm test    # green build
-> vsce package                   # → graphweft-copilot-chat-0.1.0.vsix
-> # install the .vsix locally and smoke-test it, THEN:
-> vsce login <your-publisher-id>
-> vsce publish
+> pnpm install                               # flat node_modules, see step 4
+> npm test                                   # clean build + every suite
+> npm run package:vsix                       # → graphweft-0.9.0.vsix
+> # install the .vsix locally and smoke-test it (step 6), THEN:
+> node_modules/.bin/vsce login ThisaraPramu  # paste the PAT from step 2
+> node_modules/.bin/vsce publish --packagePath graphweft-0.9.0.vsix
 > ```
 
 ---
@@ -21,14 +20,17 @@ covers the two Graphweft-specific gotchas (pnpm symlinks and the runtime
 
 | Requirement | Why |
 | --- | --- |
-| **Node 18+** | vsce + the build toolchain. |
-| **`@vscode/vsce`** | The official packaging/publishing CLI. Install globally: `npm i -g @vscode/vsce`. |
+| **Node 20+** | vsce 3 needs it. (The npm package itself runs on Node 18+.) |
+| **`@vscode/vsce`** | The official packaging/publishing CLI. Already a dev dependency: run it as `node_modules/.bin/vsce`. |
 | **An Azure DevOps account** | The Marketplace authenticates publishers through Azure DevOps (it's free). |
 | **A Marketplace publisher** | The identity your extension ships under. |
 
 ---
 
 ## 2. Create your publisher (one-time)
+
+> The publisher **`ThisaraPramu`** already exists (it owns the old `codemap-graph`
+> listing), so only the token below is needed for a release.
 
 1. Sign in at **https://dev.azure.com** with the Microsoft account you want to own the extension.
 2. Go to **https://marketplace.visualstudio.com/manage** and click **Create publisher**.
@@ -48,54 +50,48 @@ Store it somewhere safe (a password manager). You'll paste it into `vsce login`.
 
 ---
 
-## 3. Point package.json at your real publisher
+## 3. Check the identity fields in package.json
 
-The repo currently ships with placeholders that **must** be replaced before you publish:
+These are set for the real listing. Check them before a release; only `version` should change:
 
 ```jsonc
 // package.json
-"publisher": "local-first",                                   // ← your publisher ID
-"repository": { "url": "https://github.com/your-org/graphweft-copilot-chat.git" }, // ← your repo
-"bugs": { "url": "https://github.com/your-org/graphweft-copilot-chat/issues" }     // ← your repo
+"name": "graphweft",
+"version": "0.9.0",
+"publisher": "ThisaraPramu",
+"repository": { "type": "git", "url": "git+https://github.com/ThisaST/graphweft.git" },
+"bugs": { "url": "https://github.com/ThisaST/graphweft/issues" },
+"homepage": "https://github.com/ThisaST/graphweft#readme"
 ```
 
-Change `publisher` to the exact ID you created in step 2 — the Marketplace
-rejects a publish if it doesn't match. Update the `repository`/`bugs` URLs to
-your real Git remote (the Marketplace page renders a "Repository" link from it).
+`publisher` must match the publisher ID the token belongs to, or the Marketplace rejects the
+publish. `publisher` + `name` form the permanent listing ID, `ThisaraPramu.graphweft`.
 
-The following fields are **already set correctly** and need no changes:
+Also already set:
 
-- `name`, `displayName`, `description`, `version` (`0.1.0`)
+- `displayName`, `description`, `categories`, `keywords`, `galleryBanner`
 - `icon: "media/icon.png"` → the logo shown in the Marketplace and the chat participant
 - `license: "MIT"` (with a `LICENSE` file at the repo root)
-- `engines.vscode: "^1.90.0"`, `categories`, `keywords`, `galleryBanner`
+- `engines.vscode: "^1.95.0"`
+
+`description` and `keywords` also feed the npm page. Read `CLAUDE.md` before rewording them.
 
 ---
 
-## 4. The pnpm gotcha (read this before packaging)
+## 4. `node_modules` must be flat
 
-This repo is developed with **pnpm**, which makes `node_modules/cytoscape` and
-`node_modules/sql.js` **symlinks** into `.pnpm/`. `vsce` does **not** reliably
-follow those symlinks, so a VSIX packaged from a pnpm tree can ship **without
-Cytoscape or the sql.js WASM** — the graph view and the index would both break
-at runtime.
+`vsce` walks `node_modules` the way npm does and does not reliably follow pnpm's default
+symlinks. A VSIX packaged from a symlinked tree can ship **without Cytoscape or the sql.js
+WASM**, which breaks the graph view and the index at runtime.
 
-**Two safe options:**
+The committed `.npmrc` sets `node-linker=hoisted`, so `pnpm install` already produces a flat
+tree. To check:
 
-- **Option A — package from a flat `node_modules` (simplest):**
-  ```bash
-  rm -rf node_modules
-  npm install            # npm produces a flat, non-symlinked tree
-  npm run compile
-  vsce package
-  ```
-  After packaging you can `pnpm install` again to return to your dev setup.
+```bash
+find node_modules -maxdepth 2 -type l -not -path '*/.bin/*'   # must print nothing
+```
 
-- **Option B — bundle the extension (best long-term):** add an esbuild/webpack
-  step that inlines `out/**` and copies `cytoscape.min.js` + `sql-wasm.wasm`
-  into a `dist/` folder, then ship only `dist/`. This shrinks the VSIX and
-  removes the symlink problem entirely. (Not wired up yet — Option A is fine for
-  the first release.)
+If it prints packages, delete `node_modules` and run `pnpm install` again.
 
 ---
 
@@ -116,40 +112,45 @@ The committed `.vscodeignore` keeps these explicitly. **Verify** they're in the
 package before you publish:
 
 ```bash
-vsce ls | grep -E "cytoscape|sql-wasm|icon.png|out/extension.js"
+node_modules/.bin/vsce ls | grep -E "cytoscape.min.js|sql-wasm.wasm|media/icon.png|out/extension.js"
 ```
 
-You should see `media/icon.png`, `out/extension.js`,
-`node_modules/cytoscape/dist/cytoscape.min.js`, and a `sql.js/dist/*.wasm`. If
-any are missing, re-check step 4 (pnpm) and `.vscodeignore`.
+All four must be listed. If any are missing, re-check step 4 and `.vscodeignore`.
 
 ### What must NOT ship: the local embedding runtime
 
 `@huggingface/transformers` (and its `onnxruntime-node`/`sharp` native
 binaries — hundreds of MB) is a production dependency **for the headless
 CLI/MCP distribution only**. The extension's semantic path talks to Ollama over
-HTTP and never imports it, and `.vscodeignore` excludes the whole tree. After
-packaging, confirm none of it leaked in:
+HTTP and never imports it, and `.vscodeignore` excludes it, the packages only it
+pulls in, and the compiled tests and benchmarks. (`out/mcp` and `out/node` do ship: the README
+documents running the MCP server from the extension folder.) Confirm none of it leaked in:
 
 ```bash
-vsce ls | grep -E "huggingface|onnxruntime|sharp" && echo "LEAK — fix .vscodeignore" || echo "clean"
+node_modules/.bin/vsce ls | grep -E "@huggingface|onnxruntime|node_modules/sharp|@img/|out/(test|benchmark)/" && echo "LEAK — fix .vscodeignore" || echo "clean"
 ```
+
+Never add a broad `!out/**` line to `.vscodeignore`: vsce applies every `!` rule last, so it
+re-includes the tests and benchmarks however they are ignored above it.
 
 ---
 
 ## 6. Build, package, and smoke-test locally
 
 ```bash
-npm run compile      # tsc -p .  → out/
-npm test             # the four Node test suites should all print "passed"
-vsce package         # → graphweft-copilot-chat-0.1.0.vsix
+npm test                         # clean compile, then all 19 suites should print "passed"
+npm run package:vsix             # → graphweft-0.9.0.vsix
 ```
+
+Do not call `vsce package` directly: it stops with *"Both a .vscodeignore file and a "files"
+property in package.json were found"*. npm needs `files` and the VSIX needs `.vscodeignore`, so
+the script hides `files` from vsce for the length of the build.
 
 Install the VSIX into a clean VS Code and exercise the real features — this
 catches packaging bugs the unit tests can't:
 
 ```bash
-code --install-extension graphweft-copilot-chat-0.1.0.vsix
+code --install-extension graphweft-0.9.0.vsix
 ```
 
 Then in that window confirm:
@@ -160,35 +161,50 @@ Then in that window confirm:
 4. The **Graphweft sidebar** and **Privacy Center** open without errors.
 
 Uninstall the test copy when done:
-`code --uninstall-extension <publisher>.graphweft-copilot-chat`.
+`code --uninstall-extension ThisaraPramu.graphweft`.
+
+If `code` is not on your PATH, run **Shell Command: Install 'code' command in PATH** from the
+VS Code command palette.
 
 ---
 
 ## 7. Publish
 
 ```bash
-vsce login <your-publisher-id>   # paste the PAT from step 2
-vsce publish                     # packages + uploads in one step
+node_modules/.bin/vsce login ThisaraPramu     # paste the PAT from step 2
+node_modules/.bin/vsce publish --packagePath graphweft-0.9.0.vsix
 ```
 
-`vsce publish` reads `version` from `package.json`. To bump and publish in one
-go: `vsce publish patch` (also `minor` / `major`), which edits `package.json`,
-tags, and uploads.
+`--packagePath` uploads the exact file you smoke-tested. Plain `vsce publish` tries to rebuild
+and fails with the error described in step 6.
 
 The extension appears at
-`https://marketplace.visualstudio.com/items?itemName=<publisher>.graphweft-copilot-chat`
+`https://marketplace.visualstudio.com/items?itemName=ThisaraPramu.graphweft`
 within a minute or two. Users install with:
 
 ```bash
-code --install-extension <publisher>.graphweft-copilot-chat
+code --install-extension ThisaraPramu.graphweft
 ```
+
+### Point the old listing at the new one
+
+Up to 0.4.4 the extension was published as `ThisaraPramu.codemap-graph`. That is a separate
+listing, so publishing Graphweft does not update or redirect it. Once Graphweft is live:
+
+1. Open **https://marketplace.visualstudio.com/manage/publishers/ThisaraPramu**.
+2. On **Codemap — Local Code Graph**, choose **Deprecate**.
+3. Set the replacement extension to `ThisaraPramu.graphweft`, with a message such as
+   *"Codemap is now Graphweft. New versions are published there."*
+
+The old page then shows the notice, and VS Code offers its users a **Migrate** button. No new
+version of the old extension is needed. Do not remove the old listing: that breaks its links.
 
 ---
 
 ## 8. Updating later
 
-1. Make changes, `npm run compile && npm test`.
-2. Bump the version: `vsce publish patch` (or edit `version` and run `vsce publish`).
+1. Make changes, move the changelog's **Unreleased** entries under a new version, and edit `version`.
+2. Repeat steps 5 to 7 with the new file name. npm is a separate release: see `CLAUDE.md`.
 3. The Marketplace shows the new version; installed clients auto-update.
 
 ---
@@ -210,9 +226,8 @@ code --install-extension <publisher>.graphweft-copilot-chat
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `Missing publisher name` | `publisher` field still placeholder, or not logged in. |
-| Graph view blank / "cytoscape is not defined" | Cytoscape didn't ship — repackage from a flat `npm install` tree (step 4) and re-check `vsce ls`. |
+| `Missing publisher name` | `publisher` was removed from `package.json`. It must be `ThisaraPramu`. |
+| Graph view blank / "cytoscape is not defined" | Cytoscape didn't ship — repackage from a flat `node_modules` (step 4) and re-check `vsce ls`. |
 | Index build throws on WASM load | `sql.js/dist/*.wasm` didn't ship — same fix as above. |
 | `401 Unauthorized` on publish | PAT expired or not scoped to **Marketplace → Manage / All accessible organizations**. |
-| `vsce package` warns about `repository` | Set a real `repository.url` (step 3). A warning won't block packaging, but fixing it gives users a source link. |
-| VSIX is huge | You're shipping a pnpm/full `node_modules`. Use Option B (bundling) or confirm `.vscodeignore` is excluding `src/`, maps, and tests. |
+| VSIX is huge | The embedding runtime or build output leaked in. Run the leak check in step 5. |

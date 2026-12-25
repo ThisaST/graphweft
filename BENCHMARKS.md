@@ -126,14 +126,69 @@ conceptual phrasing — worth its one-time download.
 ```bash
 pnpm run compile
 node out/node/cli.js embed <dir>                       # build the embedding index once
-node out/benchmark/retrievalBenchmark.js <dir> [--json out.json] [--md out.md]
+node out/benchmark/retrievalBenchmark.js [--target graphweft|xtools] [--root dir] [--json out.json] [--md out.md]
 ```
 
 ## Honest caveats
 
 - Ground truth is hand-labelled by the repo authors; other judges might accept different files.
-- 12 queries on one repo — indicative, not a standardized IR benchmark.
+- 12 queries on one small repo — indicative, not a standardized IR benchmark. On a larger one the
+  result is different: see the next section.
 - Mode C latency includes in-process query embedding (model already loaded); index build
   (~1–2 min for this repo) and the one-time model download are excluded.
 - The grep baseline is ranked term-frequency — kinder than real unranked grep sessions.
 - Token counts are context-assembly cost only; every mode still reads files afterwards for edits.
+
+---
+
+# Retrieval quality on a larger repository
+
+_Generated 2026-12-24 · target: `golang.org/x/tools@v0.50.0` · same harness, tokenizer and budget_
+
+The benchmark above runs on ~100 files. This one runs on **1,306 files** (1,286 Go, the rest JS, C,
+shell and Markdown; 9,092 symbols, 11,594 import edges, 10,805 chunks), with 12 new queries:
+5 lexical and 7 conceptual.
+
+| Metric | A · no Graphweft | B · Graphweft | C · Graphweft + embeddings | embeddings alone |
+| --- | ---: | ---: | ---: | ---: |
+| hit@1 | 42% | 8% | 17% | 42% |
+| hit@5 | 67% | 17% | 33% | 58% |
+| MRR | 0.54 | 0.117 | 0.257 | 0.508 |
+| context tokens (12 queries) | 3,222,423 | 37,991 | 38,342 | — |
+
+**Graphweft's ranking does not hold up at this size.** Ranked keyword search finds the right file
+more often than both Graphweft modes. The embeddings are not the weak part: alone, they put the
+right file first in 5 of 12 queries, but combining them with the keyword and graph signals drops
+that to 2. For "compute the term set of a type parameter constraint" the embeddings rank the
+right file first and the combined result leaves it out.
+
+In practice, on a repository this size prefer `graphweft semantic` / the
+`graphweft_semantic_search` tool, which return the embedding hits directly, over
+`graphweft search` / `graphweft_context`.
+
+The token gap is large but flatters Graphweft: A reads the top five files in full, and here those
+include very large generated tables that a careful agent would not read whole.
+
+| Query | Kind | A rank | B rank | C rank | embeddings alone |
+| --- | --- | ---: | ---: | ---: | ---: |
+| unified diff default context lines | lexical | 1 | 3 | 1 | 1 |
+| playground socket message limit per session | lexical | 1 | 1 | 1 | 2 |
+| compute the term set of a type parameter constraint | lexical | 3 | miss | miss | 1 |
+| split package patterns into chunks for the go list driver | lexical | 1 | miss | miss | 1 |
+| class hierarchy analysis call graph | lexical | 1 | 15 | 7 | miss |
+| keep trying to rename or delete a file when the operating system reports a temporary failure | conceptual | 7 | miss | miss | 1 |
+| ask a child process to stop politely before killing it | conceptual | 2 | miss | 9 | 2 |
+| find functions that can never run starting from main | conceptual | 21 | miss | miss | miss |
+| shrink a talk page to fit a small browser window | conceptual | 4 | miss | 3 | 1 |
+| warn when a record wastes memory because of the order of its members | conceptual | 13 | miss | 2 | 10 |
+| narrow down which individual change makes a test start failing | conceptual | 1 | miss | miss | miss |
+| detect a mutex being duplicated by accident | conceptual | 8 | miss | miss | miss |
+
+Building this index took about 30 minutes at low priority on a busy laptop. The caveats above
+apply here too: 12 queries, labelled by hand.
+
+```bash
+go mod download golang.org/x/tools@v0.50.0
+node out/node/cli.js embed "$(go env GOMODCACHE)/golang.org/x/tools@v0.50.0"
+node out/benchmark/retrievalBenchmark.js --target xtools
+```
